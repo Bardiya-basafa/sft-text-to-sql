@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install test dependencies
+        run: pip install pytest==9.2.0 PyYAML==6.0.3
+      - name: Check that all Python compiles
+        run: python -m compileall -q src space tests
+      - name: Run CPU tests
+        run: python -m pytest

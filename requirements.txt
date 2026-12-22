@@ -1,0 +1,15 @@
+# Target runtime: free Colab / Kaggle T4 image (Python 3.13, torch 2.11.0+cu130).
+# torch is deliberately not pinned: the notebooks use the CUDA build that ships
+# with the image, because reinstalling it costs minutes and gigabytes.
+transformers==5.22.1
+trl==1.17.1
+peft==0.21.2
+datasets==5.1.0
+accelerate==1.15.0
+bitsandbytes==0.50.2
+wandb==0.31.0
+gradio==6.31.0
+huggingface_hub==2.4.0
+PyYAML==6.0.3
+matplotlib==3.10.0
+pytest==9.2.0

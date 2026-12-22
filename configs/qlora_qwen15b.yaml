@@ -1,0 +1,59 @@
+# Step 5: QLoRA (4-bit NF4) on Qwen2.5-1.5B-Instruct.
+# Same data split and hyperparameters as the LoRA run, so the comparison is fair.
+# Runtime estimate (not yet measured): 1.5-3 hours. Kaggle "Save & Run All" suits this run.
+# The adapter ships unmerged because it was trained against quantized weights.
+run_name: qwen2.5-1.5b-qlora-text-to-sql
+seed: 42
+
+model:
+  name: Qwen/Qwen2.5-1.5B-Instruct
+  revision: 989aa7980e4cf806f80c7fef2b1adb7bc71aa306
+  load_in_4bit: true
+
+data:
+  dataset: b-mc2/sql-create-context
+  revision: 9d80a6a118b838d9defc3798d659a54a2ac2ff37
+  train_size: 10000
+  val_size: 500
+  test_size: 200
+  test_fraction: 0.03
+  val_fraction: 0.03
+  max_length_percentile: 99.5
+  max_length_round_to: 8
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+train:
+  num_train_epochs: 2
+  max_steps: -1
+  per_device_train_batch_size: 8
+  per_device_eval_batch_size: 16
+  gradient_accumulation_steps: 2
+  learning_rate: 0.0002
+  weight_decay: 0.0
+  warmup_fraction: 0.05
+  lr_scheduler_type: cosine
+  max_grad_norm: 1.0
+  optim: adamw_torch
+  logging_steps: 10
+  eval_steps: 125
+  save_steps: 125
+  save_total_limit: 2
+  dataloader_num_workers: 2
+
+eval:
+  batch_size: 16
+  max_new_tokens: 128
+  num_databases: 3
+  rows_per_table: 20
+  sync_every: 50
+
+ship:
+  merge: false
+  private: false
+  model_repo: qwen2.5-1.5b-qlora-text-to-sql
+  space_repo: null
