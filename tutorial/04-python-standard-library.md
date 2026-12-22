@@ -280,15 +280,6 @@ your sequence. That's how the fake database rows stay identical from run to run.
 True
 ```
 
-## uuid: unique names
-
-```python
->>> import uuid
->>> uuid.uuid4().hex[:12]     # 12 random hex characters
-```
-
-The training code uses this to name a Weights & Biases run.
-
 ## argparse: reading command-line options
 
 This turns `python -m src.data --config a.yaml --smoke` into Python values. Every project module with

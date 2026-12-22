@@ -6,7 +6,7 @@ Today you train for real. You start with a smoke test, so that if anything's wro
 
 ## Prepare the session
 
-Open a new Colab notebook on a T4. Make sure both `HF_TOKEN` and `WANDB_API_KEY` are in Secrets, with notebook access on.
+Open a new Colab notebook on a T4. Make sure `HF_TOKEN` is in Secrets, with notebook access on.
 
 **Cell 1:**
 
@@ -23,7 +23,6 @@ from google.colab import userdata
 import os
 
 os.environ["HF_TOKEN"] = userdata.get("HF_TOKEN")
-os.environ["WANDB_API_KEY"] = userdata.get("WANDB_API_KEY")
 ```
 
 **Cell 3:** check everything.
@@ -60,7 +59,7 @@ Have a look at these in your browser:
 
 - **Hub:** your private repo `qwen2.5-0.5b-lora-text-to-sql-smoke-checkpoints`, with its `last-checkpoint/` folder.
 - **Hub:** your `sft-text-to-sql-artifacts` repo, under `runs/`.
-- **W&B:** the project `sft-text-to-sql-smoke`. There's **one** run, and not two.
+- **Hub:** in that same run folder, `tensorboard/` holds log files from both commands, and `loss_curve.png` shows one unbroken history.
 
 If you need to run the smoke test again, clear the old state first, because a finished smoke run says "Training already finished":
 
@@ -85,6 +84,13 @@ Remember that no one has run this code before you. A real bug here is a useful f
 
 ## Step 2: real training
 
+**Before cell 6,** open the charts. A notebook runs one cell at a time, so this has to come before the training starts:
+
+```python
+%load_ext tensorboard
+%tensorboard --logdir artifacts/runs
+```
+
 **Cell 6:**
 
 ```python
@@ -93,7 +99,7 @@ Remember that no one has run this code before you. A real bug here is a useful f
 
 Nothing else has to change. In this chapter's order, your data is already on the Hub, so it's restored, not rebuilt.
 
-Keep the browser tab open. Colab may disconnect an idle session. Open the W&B link it prints.
+Keep the browser tab open. Colab may disconnect an idle session. Use TensorBoard's refresh button to see new points.
 
 ### What you'll see, in order
 
@@ -124,9 +130,9 @@ The 30-45 minute target is an estimate that nobody has measured yet. Your bar is
 
 If the estimated total is far outside your target, stop, and change `num_train_epochs` in the YAML. For example, 1 epoch rather than 2 cuts the time in half. Then push the change and restart.
 
-### Read the W&B charts
+### Read the charts
 
-Open your run on the project `sft-text-to-sql`.
+In TensorBoard, tick the run whose name has no `-smoke`.
 
 | Chart | What you hope to see | Worrying sign |
 |---|---|---|
@@ -134,9 +140,8 @@ Open your run on the project `sft-text-to-sql`.
 | `eval/loss` | Falls, then flattens, near the train loss | Rises steadily while train loss falls: overfitting. `best_adapter` handles this. |
 | `train/learning_rate` | Rises for the first 5%, then a smooth cosine fall. Just like your Chapter 26 lab. | Anything else |
 | `train/grad_norm` | Bumpy but stable | Huge spikes, or `nan` |
-| **System > GPU memory** | Steady, below the maximum | Climbing to the top |
 
-The system charts show real GPU memory. Compare the peak with your Chapter 28 measurements.
+GPU memory isn't charted during training. The peak is measured and appears in the final summary, and as `train/peak_vram_allocated_gb` in TensorBoard. Compare it with your Chapter 28 measurements.
 
 Each time the validation loss hits a new low, the log says `New best adapter at step N`.
 
@@ -161,7 +166,7 @@ You should see:
 Resuming from .../hub_resume/last-checkpoint (step 250)
 ```
 
-And on W&B, **the same run continues,** rather than a new one starting. The progress bar jumps to step 250.
+Open TensorBoard again, and **the earlier points are still there,** because the logs were restored from the Hub. The progress bar jumps to step 250.
 
 Keep in mind that `train_seconds` counts both sessions' time, but not the gap in between.
 
@@ -202,7 +207,7 @@ Check that `best_adapter/` and `train_metrics.json` are in your artifacts repo o
 - [ ] The smoke test passed, with `"resumed_from_step": 2`.
 - [ ] Real training finished, and you've got the final JSON summary.
 - [ ] You read the charts, and can say whether it overfit.
-- [ ] You disconnected partway through, and saw training resume on the same W&B run.
+- [ ] You disconnected partway through, and saw training resume on the same charts.
 - [ ] `best_adapter/` is on the Hub.
 - [ ] You've written down your training time and your peak VRAM.
 

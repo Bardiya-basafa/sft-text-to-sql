@@ -11,7 +11,7 @@ So far, you've compared one file at a time. Now compare everything:
 ```bash
 cd ~/text-to-sql-rebuild
 source .venv/bin/activate
-diff -r . answer-key --brief --exclude=.venv --exclude=.git --exclude=artifacts --exclude=labs --exclude=answer-key --exclude=__pycache__ --exclude=tutorial --exclude=.pytest_cache --exclude=wandb
+diff -r . answer-key --brief --exclude=.venv --exclude=.git --exclude=artifacts --exclude=labs --exclude=answer-key --exclude=__pycache__ --exclude=tutorial --exclude=.pytest_cache
 ```
 
 | Flag | Meaning |
@@ -197,7 +197,7 @@ Search for the error's exact text, leaving out your own file paths. If you ask C
 | `mat1 and mat2 shapes cannot be multiplied` | Mismatched layer sizes | Print both shapes. A wrong layer size or a missing transpose is usual. |
 | `element 0 of tensors does not require grad` | Nothing is trainable, or the gradient chain broke | Check `print_trainable_parameters`. With checkpointing, inputs need gradients on (Chapter 28). |
 | `loss` is `nan` | The numbers blew up, or there's nothing to compute | Check that `Verified labels` passed. A too-high learning rate is the other usual cause. |
-| `loss` stays flat from the start | The model isn't learning | Check that trainable parameters is above 0, and that W&B shows `grad_norm` above 0 |
+| `loss` stays flat from the start | The model isn't learning | Check that trainable parameters is above 0, and that the log shows `grad_norm` above 0 |
 | `eval_loss` rises while `loss` falls | Overfitting | Normal in small amounts. `best_adapter` keeps the best one. |
 | `Labels are not limited to assistant tokens` | The label mask is wrong | Send Claude the message |
 | `No training chat template ... matches` | Qwen's template differs from what's expected | Send Claude the message, as it prints the expected render |
@@ -227,13 +227,15 @@ Search for the error's exact text, leaving out your own file paths. If you ask C
 | `429 Too Many Requests` | Too many requests in a short time | Wait a few minutes and run it again. Finished work is skipped. |
 | `Revision not found` | A wrong commit hash in your config | `diff` your config |
 
-### Weights & Biases
+### TensorBoard and Google Drive
 
 | You see | What it means | What to do |
 |---|---|---|
-| `401` or `API key must be` | A wrong key | Copy it again from <https://wandb.ai/authorize> |
-| A new run appeared after resuming | The saved run id wasn't found | Check for `run_state.json` in your artifacts repo, under `runs/`. If the first session died before its first upload, a new run is expected. |
-| Nothing shows up in W&B | `WANDB_API_KEY` wasn't set | Preflight says so. Check your secrets. |
+| `No dashboards are active` | Training hasn't logged anything yet | Wait for the first few steps, then press refresh |
+| Old points are missing after resuming | The first session died before its first upload | Expected. Later points appear as normal. |
+| `GDRIVE_RCLONE_CONF is missing` | `USE_DRIVE` is on, but the secret isn't set or ticked | Follow "Google Drive on Kaggle" in the project README, or set `USE_DRIVE = False` |
+| `rclone ... failed` with `invalid_grant` | Your Drive login expired or was revoked | Publish your Google app if it's still in testing mode, then run the setup script again and update the secret |
+| `WARNING: Drive sync incomplete` | One copy failed, often because a file was still being written | Normal once or twice, since it retries. If it repeats, read the reason it prints. |
 
 ### Hugging Face Spaces
 

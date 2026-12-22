@@ -94,7 +94,7 @@ space.
         |                      |                    +--> src/evaluate.py + base model
         |                      |                    |        = BASELINE SCORE
         v                      v                    |
-   src/train.py + TRL + PEFT + W&B                  |
+   src/train.py + TRL + PEFT + TensorBoard          |
         |                                           |
         v                                           |
    best_adapter/  ("sticky notes")                  |
@@ -179,7 +179,7 @@ Don't memorize this. Come back to it whenever you forget why something exists.
 | trl | Provides `SFTTrainer`, the training loop | 29 |
 | accelerate | Handles GPU details inside the trainer | 29 |
 | bitsandbytes | Squeezes models to 4 bits for QLoRA | 40 |
-| wandb | Sends training charts to a website | 30 |
+| tensorboard | Shows training charts in your browser | 30 |
 | gradio | Builds the web demo | 35 |
 | matplotlib | Draws the chart of token lengths | 23 |
 
@@ -193,8 +193,7 @@ Don't memorize this. Come back to it whenever you forget why something exists.
 | Hugging Face Spaces | Hosts the live demo for free | 35 |
 | Google Colab | Lends you a free GPU in the browser | 16 |
 | Kaggle | Another free GPU, and it keeps running with the browser closed | 16 |
-| Google Drive | Optional extra backup on Colab | 16 |
-| Weights & Biases | Dashboard of your training runs | 30 |
+| Google Drive | Optional extra backup, on Colab and Kaggle | 16 |
 
 ## The code on one page
 
@@ -205,10 +204,12 @@ src/sql_eval.py   The judge. Knows nothing about AI. Standard library only.
 src/prompts.py    The exact wording sent to the model, and how to read its reply.
 src/config.py     Reads the YAML settings into typed Python objects.
 src/runtime.py    Environment setup, secrets, GPU checks, running subprocesses.
+src/drive.py      Keeps a Google Drive copy on Kaggle.
 src/hub.py        Saves and restores files on Hugging Face.
 src/data.py       Builds the fair data splits.         (uses config, hub, prompts, runtime, sql_eval)
 src/generate.py   Loads a model and generates text.    (uses config, runtime)
 src/evaluate.py   Gives the exam.                      (uses data, hub, prompts, runtime, sql_eval)
+src/curves.py     Draws the loss curve.                (uses config, runtime)
 src/train.py      Trains the sticky notes.             (uses almost everything)
 src/ship.py       Merges, documents and publishes.     (uses config, data, hub, prompts, runtime)
 src/report.py     Makes results tables and statistics. (uses config, hub, runtime)
@@ -220,9 +221,9 @@ Around those:
 ```text
 configs/    Two YAML settings files, one per training run
 tests/      Automatic checks, no GPU needed
-notebooks/  Colab notebooks that drive it all from a browser
+notebooks/  Colab and Kaggle notebooks that drive it all from a browser
 space/      The web demo
-scripts/    A script that publishes to GitHub
+scripts/    Scripts for publishing to GitHub and Kaggle Drive setup
 .github/    Instructions for GitHub Actions
 ```
 

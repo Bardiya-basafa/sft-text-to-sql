@@ -20,11 +20,10 @@ import os
 import re
 import shutil
 import time
-import uuid
 from pathlib import Path
 from typing import Any
 
-from src.runtime import WANDB_PROJECT, configure_process_env
+from src.runtime import configure_process_env
 
 configure_process_env()
 
@@ -41,6 +40,7 @@ from transformers import (  # noqa: E402
 from trl import SFTConfig, SFTTrainer  # noqa: E402
 
 from src.config import ProjectConfig, load_config  # noqa: E402
+from src.curves import LOSS_CURVE_NAME, plot_loss_curve  # noqa: E402
 from src.data import ensure_length_stats, load_split  # noqa: E402
 from src.generate import build_bnb_config  # noqa: E402
 from src.hub import (  # noqa: E402
@@ -188,7 +188,7 @@ def build_training_args(
         "save_only_model": False,
         "load_best_model_at_end": False,
         "prediction_loss_only": True,
-        "report_to": "wandb" if os.environ.get("WANDB_API_KEY") else "none",
+        "report_to": "tensorboard",
         "dataloader_num_workers": train.dataloader_num_workers,
         "dataloader_pin_memory": use_gpu,
         "push_to_hub": push,
@@ -331,7 +331,7 @@ def read_run_state(run_dir: Path) -> dict[str, Any]:
     path = run_dir / "run_state.json"
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
-    return {"wandb_run_id": uuid.uuid4().hex[:12]}
+    return {}
 
 
 def write_run_state(run_dir: Path, state: dict[str, Any]) -> None:
@@ -363,10 +363,8 @@ def train(
 
     run_state = read_run_state(run_dir)
     write_run_state(run_dir, run_state)
-    if cfg.smoke:
-        os.environ["WANDB_PROJECT"] = f"{WANDB_PROJECT}-smoke"
-    os.environ["WANDB_RUN_ID"] = run_state["wandb_run_id"]
-    os.environ["WANDB_RESUME"] = "allow"
+    # Restored with run_dir after a disconnect, so the charts continue.
+    os.environ["TENSORBOARD_LOGGING_DIR"] = str(run_dir / "tensorboard")
 
     tokenizer = AutoTokenizer.from_pretrained(cfg.model.name, revision=cfg.model.revision)
     tokenizer.padding_side = "right"
@@ -415,7 +413,7 @@ def train(
     resume_from = find_resume_checkpoint(cfg, run_dir)
     resumed_step = _checkpoint_step(resume_from) if resume_from else 0
     if require_resume and resume_from is None:
-        raise RuntimeError("Expected a checkpoint to resume from, but none was found on the Hub.")
+        raise RuntimeError("Expected a checkpoint to resume from, but none was found.")
     print(f"Resuming from {resume_from} (step {resumed_step})" if resume_from else "Fresh start.")
 
     result = trainer.train(resume_from_checkpoint=str(resume_from) if resume_from else None)
@@ -452,17 +450,9 @@ def train(
         "versions": package_versions(),
     }
     metrics_path.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    plot_loss_curve(trainer.state.log_history, run_dir / LOSS_CURVE_NAME)
     sync_artifacts(cfg.run_subdir, ignore_patterns=RUN_SYNC_IGNORE)
     print(json.dumps(metrics, indent=2))
-
-    if os.environ.get("WANDB_API_KEY"):
-        import wandb
-
-        if wandb.run is not None:
-            wandb.run.summary.update(
-                {key: value for key, value in metrics.items() if key != "versions"}
-            )
-            wandb.finish()
 
 
 def main() -> None:

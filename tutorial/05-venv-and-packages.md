@@ -119,13 +119,14 @@ content. Use your editor.
 # Target runtime: free Colab / Kaggle T4 image (Python 3.13, torch 2.11.0+cu130).
 # torch is deliberately not pinned: the notebooks use the CUDA build that ships
 # with the image, because reinstalling it costs minutes and gigabytes.
+# tensorboard is not pinned either, so it keeps matching the image's TensorFlow.
 transformers==5.22.1
 trl==1.17.1
 peft==0.21.2
 datasets==5.1.0
 accelerate==1.15.0
 bitsandbytes==0.50.2
-wandb==0.31.0
+tensorboard
 gradio==6.31.0
 huggingface_hub==2.4.0
 PyYAML==6.0.3
@@ -150,7 +151,6 @@ This lists files Git should never save. You'll meet Git in the next chapter.
 
 ```text
 artifacts/
-wandb/
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -164,7 +164,6 @@ venv/
 | Line | Why it's ignored |
 |---|---|
 | `artifacts/` | Generated data and models, which are large and can be rebuilt |
-| `wandb/` | Local logs from Weights & Biases |
 | `__pycache__/`, `*.py[cod]` | Compiled Python, which Python regenerates by itself |
 | `.pytest_cache/` | pytest's scratch files |
 | `.ipynb_checkpoints/` | Notebook auto-saves |

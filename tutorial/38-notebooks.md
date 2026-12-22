@@ -24,32 +24,32 @@ You've used notebooks since Chapter 16, but you've never looked inside one. A `.
 
 ### Build it: get the files
 
-There are six notebooks. Typing JSON by hand would teach you nothing except patience, so this is one of the times you copy:
+There are six notebooks, and a Kaggle version of each in `notebooks/kaggle/`. Typing JSON by hand would teach you nothing except patience, so this is one of the times you copy:
 
 ```bash
 mkdir -p notebooks
-cp answer-key/notebooks/*.ipynb notebooks/
+cp -r answer-key/notebooks/. notebooks/
 ```
 
 They still point at the original project's GitHub repo. Change that to yours:
 
 ```bash
-sed -i 's#Bardiya-basafa/sft-text-to-sql#YOUR-USERNAME/text-to-sql-rebuild#g' notebooks/*.ipynb
+sed -i 's#Bardiya-basafa/sft-text-to-sql#YOUR-USERNAME/text-to-sql-rebuild#gI' notebooks/*.ipynb notebooks/kaggle/*.ipynb
 ```
 
 Replace `YOUR-USERNAME` with your GitHub name. Then check it worked:
 
 ```bash
-grep -h "REPO_URL =" notebooks/*.ipynb
+grep -h "REPO_URL =" notebooks/*.ipynb notebooks/kaggle/*.ipynb
 ```
 
-You should see six lines, each with your name:
+The `I` in `#gI` makes the match ignore capital letters. You should see twelve lines, each with your name:
 
 ```text
 "REPO_URL = 'https://github.com/YOUR-USERNAME/text-to-sql-rebuild.git'\n",
 ```
 
-That `sed` also fixed the **Open In Colab** link at the top of each notebook, because the link contains the same text.
+That `sed` also fixed the **Open In Colab** or **Open in Kaggle** link at the top of each notebook, because the link contains the same text.
 
 ### Try it: look inside
 
@@ -101,7 +101,11 @@ Cell 1: code     ... | # Settings
         outputs: [], execution_count: None
 Cell 2: code     ... | # Restores the data from the Hub, or builds it if step 2 has not run
         outputs: [], execution_count: None
-Cell 3: code     ... | # Training. Stops early if labels, the chat template or adapter weights fail their checks
+Cell 3: code     ... | # Live training charts. They fill in once training starts; use the refresh button to update
+        outputs: [], execution_count: None
+Cell 4: code     ... | # Training. Stops early if labels, the chat template or adapter weights fail their checks
+        outputs: [], execution_count: None
+Cell 5: code     ... | # Training and validation loss for the whole run, including any part before a disconnect
         outputs: [], execution_count: None
 ```
 
@@ -139,13 +143,14 @@ Every notebook's first code cell does the same setup. It's the most important co
 REPO_URL = 'https://github.com/YOUR-USERNAME/text-to-sql-rebuild.git'
 CONFIG = 'configs/lora_qwen05b.yaml'
 SMOKE = False      # True: 4 training steps that write only to *-smoke repos
-USE_DRIVE = False  # Colab only: also keep artifacts on Google Drive
+USE_HF = True      # Uses the HF_TOKEN secret, or browser sign-in without one. False: no account, nothing published
+USE_DRIVE = False  # True: also keep artifacts on Google Drive
 ```
 
-**Settings come first,** in capital letters, so they're easy to find and change. These four lines are the whole interface. You should never need to edit below them.
+**Settings come first,** in capital letters, so they're easy to find and change. These five lines are the whole interface. You should never need to edit below them.
 
 ```python
-# Bootstrap: clone the repo, install pinned packages, load secrets, check the GPU
+# Bootstrap: clone the repo, install pinned packages, sign in, check the GPU
 import os, subprocess, sys
 from pathlib import Path
 
@@ -196,22 +201,22 @@ The pinned packages aren't installed yet at this point. If `runtime.py` imported
 configure_process_env()
 if USE_DRIVE:
     mount_drive_artifacts()
-load_secrets()
 ```
 
 - **`configure_process_env`** sets environment variables, like `CUDA_VISIBLE_DEVICES=0`, before anything has imported `torch`.
 - **`mount_drive_artifacts`** optionally keeps a copy on Google Drive.
-- **`load_secrets`** copies your tokens into environment variables. It has to run here, inside the notebook. Colab's secret-reading function only works in the notebook's own process, and the subprocesses that run later inherit the variables.
 
 ```python
 run([sys.executable, '-m', 'pip', 'install', '-q', '-r', 'requirements.txt'])
+load_secrets(use_hub=USE_HF)
 FLAGS = ['--config', CONFIG] + (['--smoke'] if SMOKE else [])
 run_module('src.runtime', '--preflight', *FLAGS)
 ```
 
 - **`sys.executable`** is the exact Python running this notebook, so the packages go to the right place.
+- **`load_secrets`** connects to Hugging Face, with your `HF_TOKEN` secret, or a browser sign-in if there isn't one. It has to run here, inside the notebook, because Colab's secret-reading function only works in the notebook's own process. The subprocesses that run later inherit the result.
 - **`FLAGS`** holds the arguments that every step shares.
-- **Preflight** checks the pins, the GPU, your token and W&B, so problems show up now and not an hour from now.
+- **Preflight** checks the pins, the GPU and your token, so problems show up now and not an hour from now.
 
 ### Why there's no "restart the kernel" step
 
@@ -231,12 +236,14 @@ Every notebook starts with the bootstrap. Here's what comes after it:
 
 | Notebook | `SMOKE` default | Cells after the bootstrap |
 |---|---|---|
-| `00_run_all` | **`True`** | Runs tests; runs the whole pipeline; optionally the QLoRA run |
+| `00_run_all` | **`True`** | Runs tests; opens TensorBoard; runs the whole pipeline; optionally the QLoRA run; shows the loss curve |
 | `01_baseline_eval` | `False` | Runs tests; evaluates the base model; prints 5 examples |
 | `02_data_prep` | `False` | Builds the data; shows the chart and one record |
-| `03_train_lora` | `False` | Restores the data; trains |
+| `03_train_lora` | `False` | Restores the data; opens TensorBoard; trains; shows the loss curve |
 | `04_final_eval_and_ship` | `False` | Merges; evaluates; reports; pushes the model; deploys the Space |
-| `05_qlora_bonus` | `False` | Baseline for 1.5B; trains; evaluates; compares; pushes the adapter |
+| `05_qlora_bonus` | `False` | Baseline for 1.5B; opens TensorBoard; trains; shows the loss curve; evaluates; compares; pushes the adapter |
+
+**The Kaggle versions** in `notebooks/kaggle/` run the same steps. They differ in three ways: they work only in `/kaggle/working`, their metadata asks Kaggle for a T4 and internet, and they skip the live TensorBoard cell, because Kaggle doesn't reliably show it. The loss curve image after training works on both.
 
 Read each one now, in VS Code or by adding its name to your lab. Pay attention to these details:
 
@@ -262,16 +269,16 @@ cp answer-key/tests/test_notebooks.py tests/test_notebooks.py
 python -m pytest tests/test_notebooks.py
 ```
 
-There should be 31 passing tests: 5 tests on each of 6 notebooks, and 1 more that checks they all exist.
+There should be 79 passing tests: 5 tests on each of the 12 notebooks, 1 more on each Colab notebook, 2 more on each Kaggle one, and 1 that checks they all exist.
 
 Read the file. There are some new tricks in it:
 
 ```python
-@pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda path: path.name)
+@pytest.mark.parametrize("path", COLAB + KAGGLE, ids=notebook_id)
 class TestNotebook:
 ```
 
-Putting `parametrize` on a **class** runs every test in the class once for each notebook. `ids=` gives each run a readable name, like `test_code_cells_compile[03_train_lora.ipynb]`, instead of a long path.
+Putting `parametrize` on a **class** runs every test in the class once for each notebook. `ids=` takes a small function that gives each run a readable name, like `test_code_cells_compile[03_train_lora.ipynb]`, instead of a long path.
 
 ```python
 compile(source, str(path), "exec")
@@ -287,6 +294,9 @@ Here's what each test catches:
 |---|---|
 | `test_all_expected_notebooks_exist` | A renamed or deleted notebook |
 | `test_requests_a_t4_on_colab` | Someone saved a notebook from a CPU session, so it stops asking for a T4 |
+| `test_requests_a_t4_and_internet` | The same, for Kaggle, where internet is also off unless you ask |
+| `test_runs_the_same_steps_as_colab` | A step changed in one version and forgotten in the other |
+| `test_uses_notebook_format_4` | A file saved in a different notebook format |
 | `test_code_cells_compile` | A typo that you'd otherwise find only after Colab had started |
 | `test_first_code_cell_bootstraps_the_session` | A notebook that's missing part of the setup, so it fails later in a confusing way |
 | `test_code_cells_have_no_outputs` | Saved output, with all the problems from earlier |
@@ -316,7 +326,7 @@ Commit your work, so that you have something clean to come back to:
 
 ```bash
 git add notebooks tests/test_notebooks.py
-git commit -m "Add the Colab notebooks and their tests"
+git commit -m "Add the notebooks and their tests"
 ```
 
 ### Break it
@@ -398,7 +408,7 @@ https://colab.research.google.com/github/YOUR-USERNAME/text-to-sql-rebuild/blob/
 
 **2. Check the T4.** Choose **Runtime > Change runtime type**. It should already say T4, because of the metadata you read earlier.
 
-**3. Turn on your secrets.** Open the key icon in the left sidebar. `HF_TOKEN` and `WANDB_API_KEY` should be listed, since secrets belong to your Google account. Turn on **Notebook access** for both, because this is a new notebook.
+**3. Turn on your secrets.** Open the key icon in the left sidebar. `HF_TOKEN` should be listed, since secrets belong to your Google account. Turn on **Notebook access** for it, because this is a new notebook.
 
 **4. Check the settings.** The first code cell should say `SMOKE = True` and `RUN_QLORA = False`. Check that `REPO_URL` has your name.
 
@@ -408,11 +418,13 @@ Colab shows a warning that the notebook wasn't written by Google. You've read ev
 
 ### What you should see
 
-**Cell 1:** the clone, `Secrets loaded: HF_TOKEN, WANDB_API_KEY`, the install, then the preflight ending in `Preflight passed.`
+**Cell 1:** the clone, the install, `Secrets loaded: HF_TOKEN`, then the preflight ending in `Preflight passed.`
 
 **Cell 2:** your test suite, running on Colab's machine, ending in a passing line.
 
-**Cell 3:** the pipeline, with these titles in order:
+**Cell 3:** TensorBoard, empty until training starts.
+
+**Cell 4:** the pipeline, with these titles in order:
 
 ```text
 Clearing earlier smoke state (only paths and repos named *-smoke*).
@@ -433,7 +445,9 @@ Pipeline finished: qwen2.5-0.5b-lora-text-to-sql-smoke
 
 Inside `=== train ===`, you'll see the disaster test. First `Stopped on request at step 2.`, and then `Resuming from .../hub_resume/last-checkpoint (step 2)`.
 
-**Cell 4:** `RUN_QLORA is off, skipping.`
+**Cell 5:** `RUN_QLORA is off, skipping.`
+
+**Cell 6:** the loss curve.
 
 ### The `SEND THIS BACK` block
 

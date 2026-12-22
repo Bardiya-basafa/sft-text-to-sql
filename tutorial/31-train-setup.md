@@ -31,11 +31,10 @@ import os
 import re
 import shutil
 import time
-import uuid
 from pathlib import Path
 from typing import Any
 
-from src.runtime import WANDB_PROJECT, configure_process_env
+from src.runtime import configure_process_env
 
 configure_process_env()
 
@@ -52,6 +51,7 @@ from transformers import (  # noqa: E402
 from trl import SFTConfig, SFTTrainer  # noqa: E402
 
 from src.config import ProjectConfig, load_config  # noqa: E402
+from src.curves import LOSS_CURVE_NAME, plot_loss_curve  # noqa: E402
 from src.data import ensure_length_stats, load_split  # noqa: E402
 from src.generate import build_bnb_config  # noqa: E402
 from src.hub import (  # noqa: E402
@@ -230,7 +230,7 @@ def build_training_args(
         "save_only_model": False,
         "load_best_model_at_end": False,
         "prediction_loss_only": True,
-        "report_to": "wandb" if os.environ.get("WANDB_API_KEY") else "none",
+        "report_to": "tensorboard",
         "dataloader_num_workers": train.dataloader_num_workers,
         "dataloader_pin_memory": use_gpu,
         "push_to_hub": push,

@@ -420,19 +420,19 @@ Your LoRA run has to be finished, with its results on the Hub. You did that in C
 A run this long suits Kaggle, because **Save & Run All** keeps going with your browser closed.
 
 1. On Kaggle, choose **Create > New Notebook**.
-2. Choose **File > Import Notebook**, and give it `notebooks/05_qlora_bonus.ipynb` from your repo. If the screen has changed, download the file from GitHub and upload it instead.
+2. Choose **File > Import Notebook**, and give it `notebooks/kaggle/05_qlora_bonus.ipynb` from your repo. If the screen has changed, download the file from GitHub and upload it instead.
 3. In the settings panel, set **Accelerator** to **GPU T4 x2**, and turn **Internet** on.
-4. Choose **Add-ons > Secrets**. Add `HF_TOKEN` and `WANDB_API_KEY`, and tick both for this notebook.
+4. Choose **Add-ons > Secrets**. Add `HF_TOKEN`, and tick it for this notebook.
 5. Check the first code cell: your `REPO_URL`, and `SMOKE = False`.
 6. Choose **Save Version**, then **Save & Run All**, and confirm.
 
 You can now close the browser. The notebook's code handles the two GPUs and the Kaggle paths, as you saw earlier:
 
 - `configure_process_env` hides the second GPU.
-- `work_root` finds `/kaggle/working`.
+- The Kaggle notebook clones into `/kaggle/working`.
 - `load_secrets` reads Kaggle's secrets rather than Colab's.
 
-Open **W&B** to follow along. A new run called `qwen2.5-1.5b-qlora-text-to-sql` should appear in the project `sft-text-to-sql`. To see the printed logs on Kaggle, open the notebook's version page.
+To follow along, open the notebook's version page on Kaggle, which shows the printed logs. The loss curve appears there when training ends.
 
 **If it dies,** run **Save & Run All** again. Everything restores from the Hub, the same as on Colab: the baseline's predictions, the training checkpoint, the eval progress.
 
@@ -445,7 +445,7 @@ Open `05_qlora_bonus` in Colab, and choose **Run all**. Keep the tab open, and a
 ### What's different about this run
 
 - **Slower steps.** It's a bigger model, plus unpacking weights on every layer. Look at the progress bar's `s/it`, and compare it with your LoRA run. That's your first real measurement of the 1.5-3 hours.
-- **VRAM.** Watch the W&B system charts. You're seeing whether 4-bit really does make this fit.
+- **VRAM.** Look at the peak VRAM in the final summary. You're seeing whether 4-bit really does make this fit.
 - **More trainable parameters.** `print_trainable_parameters` shows a larger number than in the 0.5B run. LoRA's notes have sizes based on each layer's width, and this model's layers are wider.
 
 ## Read the comparison

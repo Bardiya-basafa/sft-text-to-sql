@@ -1,5 +1,4 @@
 artifacts/
-wandb/
 __pycache__/
 *.py[cod]
 .pytest_cache/

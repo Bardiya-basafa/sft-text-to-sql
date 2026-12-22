@@ -261,7 +261,7 @@ for step in (0, 31, 62, 300, 656, 1000, 1250):
     print(f"step {step:5d}  lr {learning_rate(step):.6f}")
 ```
 
-You should see 0, then 0.0001 at step 31, the peak of 0.0002 at step 62, 0.0001 at the midpoint of step 656, and 0 at the end. In Chapter 33 you'll see this exact curve on your W&B dashboard.
+You should see 0, then 0.0001 at step 31, the peak of 0.0002 at step 62, 0.0001 at the midpoint of step 656, and 0 at the end. In Chapter 33 you'll see this exact curve in TensorBoard.
 
 ## Gradient clipping
 

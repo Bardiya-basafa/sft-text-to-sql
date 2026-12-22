@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-NOTEBOOKS = sorted((ROOT / "notebooks").glob("*.ipynb"))
+COLAB = sorted((ROOT / "notebooks").glob("*.ipynb"))
+KAGGLE = sorted((ROOT / "notebooks" / "kaggle").glob("*.ipynb"))
 EXPECTED = {
     "00_run_all.ipynb",
     "01_baseline_eval.ipynb",
@@ -26,17 +28,41 @@ def code_cells(path: Path) -> list[str]:
     ]
 
 
+def notebook_id(path: Path) -> str:
+    return path.relative_to(ROOT / "notebooks").as_posix()
+
+
+def module_calls(path: Path) -> list[str]:
+    return re.findall(r"run_module\('([\w.]+)'", "\n".join(code_cells(path)))
+
+
 def test_all_expected_notebooks_exist():
-    assert {path.name for path in NOTEBOOKS} == EXPECTED
+    assert {path.name for path in COLAB} == EXPECTED
+    assert {path.name for path in KAGGLE} == EXPECTED
 
 
-@pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda path: path.name)
+@pytest.mark.parametrize("path", COLAB, ids=notebook_id)
+def test_requests_a_t4_on_colab(path):
+    metadata = json.loads(path.read_text(encoding="utf-8"))["metadata"]
+    assert metadata["accelerator"] == "GPU"
+    assert metadata["colab"]["gpuType"] == "T4"
+
+
+@pytest.mark.parametrize("path", KAGGLE, ids=notebook_id)
+class TestKaggleNotebook:
+    def test_requests_a_t4_and_internet(self, path):
+        metadata = json.loads(path.read_text(encoding="utf-8"))["metadata"]
+        assert metadata["kaggle"]["accelerator"] == "nvidiaTeslaT4"
+        assert metadata["kaggle"]["isInternetEnabled"]
+
+    def test_runs_the_same_steps_as_colab(self, path):
+        assert module_calls(path) == module_calls(ROOT / "notebooks" / path.name)
+
+
+@pytest.mark.parametrize("path", COLAB + KAGGLE, ids=notebook_id)
 class TestNotebook:
-    def test_requests_a_t4_on_colab(self, path):
-        notebook = json.loads(path.read_text(encoding="utf-8"))
-        assert notebook["nbformat"] == 4
-        assert notebook["metadata"]["accelerator"] == "GPU"
-        assert notebook["metadata"]["colab"]["gpuType"] == "T4"
+    def test_uses_notebook_format_4(self, path):
+        assert json.loads(path.read_text(encoding="utf-8"))["nbformat"] == 4
 
     def test_code_cells_compile(self, path):
         for source in code_cells(path):
@@ -44,7 +70,7 @@ class TestNotebook:
 
     def test_first_code_cell_bootstraps_the_session(self, path):
         first = code_cells(path)[0]
-        for required in ("REPO_URL", "git", "requirements.txt", "load_secrets", "--preflight"):
+        for required in ("REPO_URL", "git", "requirements.txt", "USE_HF", "load_secrets", "--preflight"):
             assert required in first
 
     def test_code_cells_have_no_outputs(self, path):

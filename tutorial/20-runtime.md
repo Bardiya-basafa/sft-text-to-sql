@@ -31,11 +31,16 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-WANDB_PROJECT = "sft-text-to-sql"
 REPORTED_PACKAGES = (
     "torch", "transformers", "trl", "peft", "datasets", "accelerate",
-    "bitsandbytes", "wandb", "gradio", "huggingface_hub",
+    "bitsandbytes", "tensorboard", "gradio", "huggingface_hub",
 )  # fmt: skip
+
+# Tells subprocesses that a browser login is saved on this machine.
+HUB_LOGIN_VAR = "SFT_HUB_LOGIN"
+
+# Set only in a Kaggle notebook kernel that turned USE_DRIVE on.
+_drive_mirror = None
 ```
 
 `REPO_ROOT` is the project folder, found from this file's own location (Chapter 4). `REPORTED_PACKAGES` lists the versions to record in results, so you know exactly what produced them.
@@ -49,9 +54,6 @@ def configure_process_env() -> None:
         "CUDA_VISIBLE_DEVICES": "0",
         "TOKENIZERS_PARALLELISM": "false",
         "PYTORCH_ALLOC_CONF": "expandable_segments:True",
-        "WANDB_PROJECT": WANDB_PROJECT,
-        "WANDB_WATCH": "false",
-        "WANDB_LOG_MODEL": "false",
     }
     for key, value in defaults.items():
         os.environ.setdefault(key, value)
@@ -64,9 +66,6 @@ Libraries read these environment variables when they start. So this has to run *
 | `CUDA_VISIBLE_DEVICES=0` | Show only the first GPU. Handles Kaggle's two GPUs. |
 | `TOKENIZERS_PARALLELISM=false` | Stops the tokenizer library's own threads from clashing with the data-loading workers, and silences its warning about that. |
 | `PYTORCH_ALLOC_CONF=expandable_segments:True` | Tells PyTorch to manage GPU memory in a way that wastes less of it to fragmentation. |
-| `WANDB_PROJECT` | Names the Weights & Biases project. |
-| `WANDB_WATCH=false` | Don't log details of every gradient. It's slow and you don't need it. |
-| `WANDB_LOG_MODEL=false` | Don't upload model files to W&B, because the Hub already has them. |
 
 `setdefault` only sets a variable that isn't already set, so you can always override one by hand.
 
@@ -87,7 +86,7 @@ def detect_platform() -> str:
     return "local"
 ```
 
-*Artifacts* are everything the project generates: data splits, predictions, checkpoints, metrics. They go in `artifacts/`, which is in `.gitignore`, unless the variable `SFT_ARTIFACTS` says otherwise. That's how Google Drive gets swapped in.
+*Artifacts* are everything the project generates: data splits, predictions, checkpoints, metrics. They go in `artifacts/`, which is in `.gitignore`, unless the variable `SFT_ARTIFACTS` says otherwise. That's how Google Drive gets swapped in on Colab.
 
 `detect_platform` looks for telltale signs of each platform.
 
@@ -110,52 +109,106 @@ def _read_platform_secret(name: str) -> str | None:
     return None
 
 
-def load_secrets(*, require_wandb: bool = True) -> None:
-    """Copy secrets into the environment so `run_module` subprocesses inherit them.
-
-    Colab's userdata API only works inside the notebook kernel, so this must run there.
-    """
-    for name in ("HF_TOKEN", "WANDB_API_KEY"):
-        if not os.environ.get(name):
-            value = _read_platform_secret(name)
-            if value:
-                os.environ[name] = value
-    required = ["HF_TOKEN"] + (["WANDB_API_KEY"] if require_wandb else [])
-    missing = [name for name in required if not os.environ.get(name)]
-    if missing:
+def _sign_in_to_hub() -> None:
+    """Sign in through the browser. The login is saved on this machine and renews itself."""
+    if os.environ.get("KAGGLE_KERNEL_RUN_TYPE") == "Batch":
         raise RuntimeError(
-            f"Missing secrets: {missing}. Colab: key icon in the left sidebar, add them and "
-            "grant notebook access. Kaggle: Add-ons > Secrets, add them and tick the "
-            "checkbox for this notebook. HF_TOKEN needs write access: "
-            "https://huggingface.co/settings/tokens"
+            "Save & Run All has nobody to approve a browser sign-in. Add the secret HF_TOKEN "
+            "(Add-ons > Secrets, ticked for this notebook, write access: "
+            "https://huggingface.co/settings/tokens), or set USE_HF = False."
         )
-    print("Secrets loaded:", ", ".join(required))
+    print("No HF_TOKEN secret found, so sign in with your browser.")
+    # A new process, because this kernel may have loaded an older huggingface_hub.
+    run([sys.executable, "-c", "from huggingface_hub import login; login()"])
+    os.environ[HUB_LOGIN_VAR] = "1"
+
+
+def load_secrets(*, use_hub: bool = True) -> None:
+    """Connect to the Hub so `run_module` subprocesses can use it. Run after installing packages.
+
+    Uses the HF_TOKEN secret if there is one, otherwise a browser sign-in. Colab's userdata
+    API only works inside the notebook kernel, so this must run there.
+    With use_hub=False nothing is saved to or published on the Hub, and no account is needed.
+    """
+    os.environ.pop(HUB_LOGIN_VAR, None)
+    if not use_hub:
+        os.environ.pop("HF_TOKEN", None)
+        # Ignore any login saved on this machine, so downloads are anonymous.
+        os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
+        print("Running without Hugging Face: only USE_DRIVE can save progress off this machine.")
+        return
+    os.environ.pop("HF_HUB_DISABLE_IMPLICIT_TOKEN", None)
+    if not os.environ.get("HF_TOKEN"):
+        value = _read_platform_secret("HF_TOKEN")
+        if not value:
+            _sign_in_to_hub()
+            print("Signed in to Hugging Face.")
+            return
+        os.environ["HF_TOKEN"] = value
+    print("Secrets loaded: HF_TOKEN")
 ```
 
 `_read_platform_secret` uses the right method for the platform, as you practised in Chapter 16. Notice what its `except` prints: the error's *type*, never its message or the value. A careless log line is how secrets leak.
 
-`load_secrets` copies them to the environment, so child processes inherit them. If something is missing, the error tells you exactly how to fix it, on each platform. It's worth imitating: **a good error message contains the fix.**
+`load_secrets` copies your Hub token to the environment, so child processes inherit it. It prints the secret's *name* only.
 
-The final line prints the secret *names* only.
+If there's no secret, `_sign_in_to_hub` lets you sign in through the browser. `huggingface_hub` prints a link and a short code. You open the link, approve it, and the login is saved on that machine. Three things to notice:
+
+- It doesn't put this login in `HF_TOKEN`. A saved login can renew itself when it expires, and a copy in the environment can't. So it only sets a small marker, `SFT_HUB_LOGIN`.
+- It runs after the packages are installed, because it needs the pinned `huggingface_hub`.
+- Kaggle's Save & Run All has nobody watching to approve a login. There, it stops at once, with an error that says how to fix it. It's worth imitating: **a good error message contains the fix.**
+
+`use_hub=False` is for running with no Hugging Face account. The models and data are public, so downloads still work. What you lose is the backup and the publishing.
 
 ## Build it: Google Drive
 
 ```python
 def mount_drive_artifacts(subdir: str = "sft-text-to-sql/artifacts") -> None:
-    """Colab only: keep artifacts and local checkpoints on Google Drive too."""
-    if detect_platform() != "colab":
-        print("USE_DRIVE only applies on Colab; using local storage plus the Hub.")
-        return
-    from google.colab import drive
+    """Keep artifacts and checkpoints in the same Google Drive folder on Colab and Kaggle.
 
-    drive.mount("/content/drive")
-    path = Path("/content/drive/MyDrive") / subdir
-    path.mkdir(parents=True, exist_ok=True)
-    os.environ["SFT_ARTIFACTS"] = str(path)
-    print(f"Artifacts directory: {path}")
+    Colab mounts Drive. Kaggle cannot, so src.drive restores the folder and mirrors it back.
+    """
+    global _drive_mirror
+    platform = detect_platform()
+    if platform == "colab":
+        from google.colab import drive
+
+        drive.mount("/content/drive")
+        path = Path("/content/drive/MyDrive") / subdir
+        path.mkdir(parents=True, exist_ok=True)
+        os.environ["SFT_ARTIFACTS"] = str(path)
+        print(f"Artifacts directory: {path}")
+    elif platform == "kaggle":
+        if _drive_mirror is None:
+            from src.drive import DRIVE_SECRET, connect_drive
+
+            secret = os.environ.get(DRIVE_SECRET) or _read_platform_secret(DRIVE_SECRET)
+            _drive_mirror = connect_drive(secret, artifacts_dir(), subdir)
+        print(f"Artifacts directory: {artifacts_dir()} (mirrored to MyDrive/{subdir})")
+    else:
+        print("USE_DRIVE only applies on Colab and Kaggle; using local storage plus the Hub.")
 ```
 
-This simply points `artifacts_dir()` at Drive by setting the variable.
+**On Colab,** this points `artifacts_dir()` at the mounted Drive by setting the variable.
+
+**On Kaggle,** Drive can't be mounted, so `src/drive.py` copies instead. It restores the folder from Drive at the start. A background thread then copies changes back every two minutes, and `run_module` (below) copies once more after each step. Both platforms use the same Drive folder, so you can start on one and finish on the other. Don't run both at the same time, or they'll overwrite each other.
+
+Copy that file from the original:
+
+```bash
+cp answer-key/src/drive.py src/drive.py
+mkdir -p scripts
+cp answer-key/scripts/setup_kaggle_drive.sh scripts/
+cp answer-key/tests/test_drive.py tests/test_drive.py
+```
+
+Read it through. It drives a separate program called **rclone**, which copies files to cloud storage. Three details are worth noticing:
+
+- It checks the download's SHA-256 before running it, so a tampered file is refused.
+- It writes your Drive login outside `/kaggle/working`, because files in there become the notebook's saved output.
+- If the first restore fails, it stops. Otherwise a half-empty local folder could replace the good copy on Drive.
+
+You only need the setup script if you want Drive on Kaggle. The project README has the steps.
 
 ## Build it: running a step as a subprocess
 
@@ -199,7 +252,11 @@ def run(command: list[str], *, tail_chars: int = 6000) -> None:
 
 
 def run_module(module: str, *args: str) -> None:
-    run([sys.executable, "-m", module, *args])
+    try:
+        run([sys.executable, "-m", module, *args])
+    finally:
+        if _drive_mirror is not None:
+            _drive_mirror.push()
 ```
 
 Line by line:
@@ -212,7 +269,7 @@ Line by line:
 - **`process.wait()`**: waits for the process to finish, and returns the exit code (Chapter 2).
 - **`raise RuntimeError`**: if it failed, raise, with the last part of the output. In a notebook, that stops "Run all".
 
-**`run_module`** is a shortcut for `python -m module args`, using the same Python as the caller.
+**`run_module`** is a shortcut for `python -m module args`, using the same Python as the caller. On Kaggle with Drive on, `finally` copies the results to Drive whether the step worked or failed.
 
 ## Build it: small helpers
 
@@ -310,23 +367,18 @@ def preflight(config_path: str | None, *, smoke: bool = False) -> None:
     gpu = require_gpu()
     print("GPU:", gpu)
 
-    from huggingface_hub import HfApi
+    from src.hub import hf_username, hub_enabled
 
-    from src.hub import hf_username
+    if hub_enabled():
+        from huggingface_hub import HfApi
 
-    info = HfApi().whoami()
-    role = ((info.get("auth") or {}).get("accessToken") or {}).get("role")
-    if role == "read":
-        raise RuntimeError("HF_TOKEN is read-only; create one with write access.")
-    print(f"Hugging Face namespace: {hf_username()} (token role: {role})")
-
-    if os.environ.get("WANDB_API_KEY"):
-        import wandb
-
-        wandb.login(key=os.environ["WANDB_API_KEY"], relogin=True, verify=True)
-        print("Weights & Biases login OK")
+        info = HfApi().whoami()
+        role = ((info.get("auth") or {}).get("accessToken") or {}).get("role")
+        if role == "read":
+            raise RuntimeError("HF_TOKEN is read-only; create one with write access.")
+        print(f"Hugging Face namespace: {hf_username()} (token role: {role})")
     else:
-        print("WANDB_API_KEY not set: training will not log to Weights & Biases.")
+        print("Not signed in to Hugging Face: nothing will be saved to or published on the Hub.")
 
     if config_path:
         from src.config import load_config
@@ -356,7 +408,7 @@ if __name__ == "__main__":
 
 **`_check_pins`** reads `requirements.txt`, and for each `name==version` line it compares against what's really installed. This catches a failed install before it causes a confusing error later on. Comment lines don't match the pattern, so they get skipped. `match.groups()` returns what the two capture groups found.
 
-**`preflight`** checks, in order: package versions, the GPU, the Hub token and whether it can write, W&B, and the config file. Each failure is a clear message within seconds, rather than a crash an hour later.
+**`preflight`** checks, in order: package versions, the GPU, the Hub token (if there is one) and whether it can write, and the config file. Each failure is a clear message within seconds, rather than a crash an hour later.
 
 The `role` line looks odd: `((info.get("auth") or {}).get("accessToken") or {}).get("role")`. It's digging through nested dictionaries where any level could be missing. Each `or {}` means "if that's missing, pretend it's an empty dict", so the next `.get` still works. The final result might be `None`, and that's fine.
 

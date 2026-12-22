@@ -140,7 +140,10 @@ drive.mount("/content/drive")
 ```
 
 It asks for permission the first time. In this project Drive is an optional extra backup (`USE_DRIVE = True`). The main store is
-the Hugging Face Hub, which also works from Kaggle.
+the Hugging Face Hub.
+
+This `drive.mount` only exists on Colab. On Kaggle the project copies files to the same Drive folder instead, after a one-time setup that
+the project README describes. Chapter 20 has the code.
 
 ### Opening a notebook from GitHub
 
@@ -233,7 +236,6 @@ from google.colab import userdata
 import os
 
 os.environ["HF_TOKEN"] = userdata.get("HF_TOKEN")
-os.environ["WANDB_API_KEY"] = userdata.get("WANDB_API_KEY")  # from Chapter 30 onward
 ```
 
 **To pick up your newest code later in the same session:**
@@ -242,8 +244,7 @@ os.environ["WANDB_API_KEY"] = userdata.get("WANDB_API_KEY")  # from Chapter 30 o
 !git pull --ff-only
 ```
 
-**Build it.** Add the `HF_TOKEN` secret now, if you haven't. You'll add `WANDB_API_KEY` in Chapter 30. Until then, leave out that line. Otherwise
-`userdata.get` raises an error about a missing secret.
+**Build it.** Add the `HF_TOKEN` secret now, if you haven't. Without it, `userdata.get` raises an error about a missing secret.
 
 ## You're done when
 

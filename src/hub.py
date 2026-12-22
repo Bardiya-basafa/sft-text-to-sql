@@ -12,7 +12,7 @@ import re
 import shutil
 
 from src.config import ProjectConfig
-from src.runtime import artifacts_dir
+from src.runtime import HUB_LOGIN_VAR, artifacts_dir
 
 ARTIFACTS_REPO_NAME = "sft-text-to-sql-artifacts"
 RUN_SYNC_IGNORE = ["checkpoints/*", "hub_resume/*", "merged/*", "release/*"]
@@ -20,7 +20,7 @@ _USERNAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 def hub_enabled() -> bool:
-    return bool(os.environ.get("HF_TOKEN"))
+    return bool(os.environ.get("HF_TOKEN") or os.environ.get(HUB_LOGIN_VAR))
 
 
 def hf_username() -> str:

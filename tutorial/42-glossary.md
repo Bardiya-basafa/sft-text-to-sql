@@ -354,6 +354,8 @@ In your rebuild folder, use `answer-key/tutorial/42-glossary.md` as the path.
 
 **Tensor.** A grid of numbers, the basic data type in PyTorch. (17)
 
+**TensorBoard.** A viewer that charts your training runs from log files. (30)
+
 **Test set.** Data you only use at the end, for the final score. (22)
 
 **Token (text).** A piece of text a model works with: a word, part of a word, or a symbol. (14)
@@ -381,8 +383,6 @@ In your rebuild folder, use `answer-key/tutorial/42-glossary.md` as the path.
 **VRAM.** A GPU's own memory. Allocated is what's in use, and reserved is what PyTorch is holding on to. (17, 28)
 
 ## W, Y
-
-**W&B (Weights & Biases).** A website that charts your training runs. (30)
 
 **Warmup.** Raising the learning rate slowly at the start. (26)
 

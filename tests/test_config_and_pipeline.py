@@ -109,6 +109,12 @@ class TestPlan:
         assert "--require-resume" in second[1]
         assert all("--smoke" in args for _, args in plan["train"])
 
+    def test_smoke_without_the_hub_resumes_from_the_local_checkpoint(self):
+        plan = build_plan(load_config(LORA, smoke=True), "lora.yaml", use_hub=False)
+        _, second = plan["train"]
+        assert "--wipe-local-checkpoints" not in second[1]
+        assert "--require-resume" in second[1]
+
     def test_select_steps_keeps_pipeline_order(self):
         assert select_steps("train,data") == ["data", "train"]
 

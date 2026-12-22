@@ -131,7 +131,7 @@ import re
 import shutil
 
 from src.config import ProjectConfig
-from src.runtime import artifacts_dir
+from src.runtime import HUB_LOGIN_VAR, artifacts_dir
 
 ARTIFACTS_REPO_NAME = "sft-text-to-sql-artifacts"
 RUN_SYNC_IGNORE = ["checkpoints/*", "hub_resume/*", "merged/*", "release/*"]
@@ -139,7 +139,7 @@ _USERNAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 def hub_enabled() -> bool:
-    return bool(os.environ.get("HF_TOKEN"))
+    return bool(os.environ.get("HF_TOKEN") or os.environ.get(HUB_LOGIN_VAR))
 ```
 
 - **`RUN_SYNC_IGNORE`** lists big folders that shouldn't go in the safe. Checkpoints go to their own repo, and the merged model gets its own published repo.
@@ -356,7 +356,7 @@ Everything `preflight` needs now exists. On a laptop, with no GPU:
 SFT_ALLOW_CPU=1 python -m src.runtime --preflight --config configs/lora_qwen05b.yaml --smoke
 ```
 
-You should see your package versions, `GPU: {'gpu_name': 'cpu', ...}`, your username and token role, a note that W&B isn't set yet, the run name with `-smoke`, and finally `Preflight passed.`
+You should see your package versions, `GPU: {'gpu_name': 'cpu', ...}`, your username and token role, the run name with `-smoke`, and finally `Preflight passed.`
 
 If you see `Package pins not satisfied`, your install differs from `requirements.txt`. Read which package it names.
 

@@ -2,7 +2,7 @@
 
 **Runs on:** your laptop for writing, with an optional CPU test at the end.
 
-Here's the story you're building for. It's minute 35 of 45. Colab disconnects you. Everything on that machine is gone. You reconnect, run the same command, and training continues from step 1000, on the same W&B chart.
+Here's the story you're building for. It's minute 35 of 45. Colab disconnects you. Everything on that machine is gone. You reconnect, run the same command, and training continues from step 1000, on the same loss chart.
 
 ## What a checkpoint is
 
@@ -146,7 +146,7 @@ def read_run_state(run_dir: Path) -> dict[str, Any]:
     path = run_dir / "run_state.json"
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
-    return {"wandb_run_id": uuid.uuid4().hex[:12]}
+    return {}
 
 
 def write_run_state(run_dir: Path, state: dict[str, Any]) -> None:
@@ -156,7 +156,7 @@ def write_run_state(run_dir: Path, state: dict[str, Any]) -> None:
 
 **`StopAfterSteps`** is for testing. How do you test resuming without waiting for Colab to actually kill you? You stop yourself, delete the local checkpoints, and then demand a resume from the Hub. That's a real test of the whole recovery path. `control` is how a callback sends instructions back to the Trainer.
 
-**`read_run_state`** loads saved state, or starts a new one with a fresh W&B run id. So the id is created once and survives all restarts.
+**`read_run_state`** loads saved state, or starts with an empty one. It holds the best loss, the peak VRAM and the time so far, so those survive all restarts.
 
 ## Build it: the main function
 
@@ -185,10 +185,8 @@ def train(
 
     run_state = read_run_state(run_dir)
     write_run_state(run_dir, run_state)
-    if cfg.smoke:
-        os.environ["WANDB_PROJECT"] = f"{WANDB_PROJECT}-smoke"
-    os.environ["WANDB_RUN_ID"] = run_state["wandb_run_id"]
-    os.environ["WANDB_RESUME"] = "allow"
+    # Restored with run_dir after a disconnect, so the charts continue.
+    os.environ["TENSORBOARD_LOGGING_DIR"] = str(run_dir / "tensorboard")
 ```
 
 Part one: getting ready.
@@ -197,7 +195,7 @@ Part one: getting ready.
 2. Restore the run's state from the Hub.
 3. **`train_metrics.json` existing means training finished.** This file gets written last, so it's the "all done" marker. Rerunning a finished training does nothing, which makes the pipeline safe to rerun.
 4. `wipe_local_checkpoints` is for the smoke test's simulated disaster.
-5. Set up W&B to continue the same run. Smoke runs go to a separate W&B project, to keep real charts clean.
+5. Tell TensorBoard to write inside the run folder. That folder is synced to the Hub, so the charts survive a disconnect. Smoke runs have their own run folder, so real charts stay clean.
 
 ```python
     tokenizer = AutoTokenizer.from_pretrained(cfg.model.name, revision=cfg.model.revision)
@@ -253,7 +251,7 @@ Part two: assembling. It's the toy from Chapter 29, with real data. Long rows ar
     resume_from = find_resume_checkpoint(cfg, run_dir)
     resumed_step = _checkpoint_step(resume_from) if resume_from else 0
     if require_resume and resume_from is None:
-        raise RuntimeError("Expected a checkpoint to resume from, but none was found on the Hub.")
+        raise RuntimeError("Expected a checkpoint to resume from, but none was found.")
     print(f"Resuming from {resume_from} (step {resumed_step})" if resume_from else "Fresh start.")
 
     result = trainer.train(resume_from_checkpoint=str(resume_from) if resume_from else None)
@@ -294,17 +292,9 @@ Part three: training. `trainer.train(resume_from_checkpoint=path)` restores ever
         "versions": package_versions(),
     }
     metrics_path.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    plot_loss_curve(trainer.state.log_history, run_dir / LOSS_CURVE_NAME)
     sync_artifacts(cfg.run_subdir, ignore_patterns=RUN_SYNC_IGNORE)
     print(json.dumps(metrics, indent=2))
-
-    if os.environ.get("WANDB_API_KEY"):
-        import wandb
-
-        if wandb.run is not None:
-            wandb.run.summary.update(
-                {key: value for key, value in metrics.items() if key != "versions"}
-            )
-            wandb.finish()
 
 
 def main() -> None:
@@ -327,7 +317,7 @@ if __name__ == "__main__":
     main()
 ```
 
-Part four: recording. This goes to `train_metrics.json`, the "finished" marker, and is used for the model card and results table.
+Part four: recording. This goes to `train_metrics.json`, the "finished" marker, and is used for the model card and results table. The loss curve is saved beside it as `loss_curve.png`, drawn from the history that the Trainer keeps in its checkpoints.
 
 ## Check it
 
@@ -338,10 +328,10 @@ python -c "import ast; ast.parse(open('src/train.py').read()); print('syntax OK'
 
 ## Optional: run it on your CPU
 
-This checks the whole file on your laptop, with no GPU and no Hub. It's slow, but it works through every line for real. Budget 15 minutes or more, depending on your machine. `env -u` removes the tokens, so nothing gets uploaded.
+This checks the whole file on your laptop, with no GPU and no Hub. It's slow, but it works through every line for real. Budget 15 minutes or more, depending on your machine. `env -u` removes the token, so nothing gets uploaded.
 
 ```bash
-env -u HF_TOKEN -u WANDB_API_KEY SFT_ALLOW_CPU=1 \
+env -u HF_TOKEN SFT_ALLOW_CPU=1 \
   python -m src.train --config configs/lora_qwen05b.yaml --smoke --stop-after-steps 2
 ```
 
@@ -368,7 +358,7 @@ A `\` at the end of a line means the command continues on the next one.
 Now run again without `--stop-after-steps`:
 
 ```bash
-env -u HF_TOKEN -u WANDB_API_KEY SFT_ALLOW_CPU=1 \
+env -u HF_TOKEN SFT_ALLOW_CPU=1 \
   python -m src.train --config configs/lora_qwen05b.yaml --smoke
 ```
 
@@ -398,7 +388,7 @@ git push
 - [ ] You can explain why `load_best_model_at_end` wouldn't work here.
 - [ ] You can explain how the best adapter survives a disconnect.
 - [ ] You can explain how `train_seconds` stays right across sessions.
-- [ ] You can explain how the same W&B run continues after a crash.
+- [ ] You can explain how the TensorBoard charts continue after a crash.
 - [ ] You can explain what `require_resume` protects against.
 - [ ] `diff src/train.py answer-key/src/train.py` is silent.
 

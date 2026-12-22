@@ -147,7 +147,7 @@ trainer = SFTTrainer(
 print(trainer.train_dataset[0].keys())
 ```
 
-`processing_class` is the current name for "the tokenizer". Older tutorials say `tokenizer=`, and that's gone. `report_to="none"` skips W&B for this test.
+`processing_class` is the current name for "the tokenizer". Older tutorials say `tokenizer=`, and that's gone. `report_to="none"` skips the chart logging for this test.
 
 **Cell 5:** look at a real batch **before training**. Always do this.
 
@@ -216,7 +216,7 @@ The project's `train.py` is about 485 lines, and the core you just ran is about 
 | Saves nothing until the end | Saves to the Hub every 125 steps |
 | A disconnect loses everything | Resumes from the newest checkpoint |
 | No validation | Tracks validation loss, and keeps the best adapter |
-| Prints to the screen | Logs to W&B, and the same run continues after a disconnect |
+| Prints to the screen | Logs to TensorBoard, and the charts continue after a disconnect |
 | Forgets the numbers | Records metrics, peak VRAM and versions |
 
 **That table is the difference between a demo and a pipeline.**
@@ -232,4 +232,4 @@ Disconnect your runtime.
 - [ ] You can explain what a data collator does.
 - [ ] You can say what `train.py` adds over this toy, in your own words.
 
-Next: [Chapter 30: Weights & Biases](30-wandb.md)
+Next: [Chapter 30: TensorBoard](30-tensorboard.md)

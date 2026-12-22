@@ -63,7 +63,6 @@ Don't move on until you can do them.
 | Hugging Face account | Free. Chapter 13. |
 | Google account | Free, for Colab. Chapter 16. |
 | Kaggle account | Free, and optional. Chapter 16. |
-| Weights & Biases account | Free. Chapter 30. |
 
 You don't need a GPU on your laptop. The chapters that need one use Google's free GPU.
 
@@ -134,7 +133,7 @@ Times are rough guesses for a complete beginner.
 | 27 | [LoRA and PEFT](27-lora-and-peft.md) | Laptop | 2 h |
 | 28 | [Fitting training on a small GPU](28-t4-tricks.md) | Colab | 2 h |
 | 29 | [TRL, Accelerate and your first fine-tune](29-trl.md) | Colab | 2 h |
-| 30 | [Weights & Biases](30-wandb.md) | Laptop | 1 h |
+| 30 | [TensorBoard](30-tensorboard.md) | Laptop | 1 h |
 | 31 | [`train.py` part 1: the safety checks](31-train-setup.md) | Laptop | 2-3 h |
 | 32 | [`train.py` part 2: surviving a disconnect](32-train-resume.md) | Laptop | 2 h |
 | 33 | [Running the real training](33-run-training.md) | Colab | 1-2 h |

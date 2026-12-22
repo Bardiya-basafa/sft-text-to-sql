@@ -17,7 +17,7 @@ from typing import Any
 
 from src.config import ProjectConfig, load_config
 from src.data import load_split
-from src.hub import repo_id, restore_artifacts
+from src.hub import hub_enabled, repo_id, restore_artifacts
 from src.prompts import build_prompt_messages
 from src.runtime import REPO_ROOT, artifacts_dir, configure_process_env, file_sha256
 
@@ -335,7 +335,9 @@ def write_card(cfg: ProjectConfig, release_dir: Path) -> Path:
     restore_artifacts(cfg.eval_subdir("base"), cfg.eval_subdir("finetuned"), cfg.data_subdir)
     card = build_model_card(
         cfg,
-        model_id=repo_id(cfg.ship.model_repo),
+        model_id=repo_id(cfg.ship.model_repo)
+        if hub_enabled()
+        else f"<hf-username>/{cfg.ship.model_repo}",
         base=_load_json(root / cfg.eval_subdir("base") / "metrics.json"),
         tuned=_load_json(root / cfg.eval_subdir("finetuned") / "metrics.json"),
         training=_load_json(_run_dir(cfg) / "train_metrics.json"),
@@ -348,11 +350,15 @@ def write_card(cfg: ProjectConfig, release_dir: Path) -> Path:
     return path
 
 
-def push_model(cfg: ProjectConfig) -> str:
-    from huggingface_hub import HfApi
-
+def push_model(cfg: ProjectConfig) -> str | None:
+    """Publish the release folder. Without a Hub token it is only prepared on disk."""
     release_dir = _prepare_release_dir(cfg)
     write_card(cfg, release_dir)
+    if not hub_enabled():
+        print(f"Not signed in to Hugging Face, so the model was not published. It is ready in {release_dir}")
+        return None
+    from huggingface_hub import HfApi
+
     target = repo_id(cfg.ship.model_repo)
     api = HfApi()
     api.create_repo(repo_id=target, private=cfg.ship.private, exist_ok=True)
@@ -366,9 +372,12 @@ def push_model(cfg: ProjectConfig) -> str:
     return url
 
 
-def deploy_space(cfg: ProjectConfig) -> str:
+def deploy_space(cfg: ProjectConfig) -> str | None:
     if not cfg.ship.space_repo:
         raise ValueError(f"{cfg.run_name} has no ship.space_repo configured.")
+    if not hub_enabled():
+        print("Not signed in to Hugging Face, so the Space was not deployed.")
+        return None
     from huggingface_hub import HfApi
 
     target = repo_id(cfg.ship.space_repo)

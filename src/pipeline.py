@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 
 from src.config import ProjectConfig, load_config
+from src.hub import hub_enabled
 from src.runtime import configure_process_env, run_module
 
 STEPS = (
@@ -23,15 +24,17 @@ STEPS = (
 
 
 def build_plan(
-    cfg: ProjectConfig, config_path: str, *, compare: str | None = None
+    cfg: ProjectConfig, config_path: str, *, compare: str | None = None, use_hub: bool = True
 ) -> dict[str, list[tuple[str, list[str]]]]:
     """Map each step to the modules it runs. Steps that do not apply get an empty list."""
     flags = ["--config", config_path] + (["--smoke"] if cfg.smoke else [])
     compare_flags = ["--compare", compare] if compare else []
     if cfg.smoke:
+        # Without the Hub, the local checkpoint is the only one there is to resume from.
+        wipe = ["--wipe-local-checkpoints"] if use_hub else []
         train_commands = [
             ("src.train", [*flags, "--stop-after-steps", "2"]),
-            ("src.train", [*flags, "--wipe-local-checkpoints", "--require-resume"]),
+            ("src.train", [*flags, *wipe, "--require-resume"]),
         ]
     else:
         train_commands = [("src.train", flags)]
@@ -94,7 +97,7 @@ def main() -> None:
         if args.clean_smoke:
             return
 
-    plan = build_plan(cfg, args.config, compare=args.compare)
+    plan = build_plan(cfg, args.config, compare=args.compare, use_hub=hub_enabled())
     for step in select_steps(args.steps):
         commands = plan[step]
         if not commands:

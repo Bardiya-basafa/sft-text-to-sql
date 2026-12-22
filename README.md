@@ -12,7 +12,7 @@ and it can resume after a session disconnects.
 | **Demo** | `<hf-username>/text-to-sql-demo` |
 | **Base model** | [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) |
 | **Data** | [b-mc2/sql-create-context](https://huggingface.co/datasets/b-mc2/sql-create-context) |
-| **Experiment tracking** | Weights & Biases, project `sft-text-to-sql` |
+| **Experiment tracking** | TensorBoard, saved with each run |
 
 ## Results
 
@@ -69,21 +69,65 @@ bash scripts/publish_github.sh
 
 If you use a different GitHub account or repo name, update `REPO_URL` in the notebooks.
 
-**2. Add two secrets** on Colab (key icon in the sidebar) or Kaggle (Add-ons > Secrets):
+**2. Connect Hugging Face.** Checkpoints and the finished model are saved to your account. Either:
 
-| Secret | Where to get it | Notes |
-|---|---|---|
-| `HF_TOKEN` | [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens) | Needs write access. Sets your Hub namespace. |
-| `WANDB_API_KEY` | [wandb.ai/authorize](https://wandb.ai/authorize) | |
+- **Sign in with your browser.** Do nothing in advance. The first cell prints a link; open it and
+  approve. You repeat this in each new session, and someone has to be there to do it.
+- **Add a token as a secret** named `HF_TOKEN`, with write access, from
+  [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens). On Colab use the key icon
+  in the sidebar, on Kaggle use Add-ons > Secrets. Kaggle's Save & Run All needs this one.
+
+To run without a Hugging Face account, see [below](#without-a-hugging-face-account).
 
 **3. Select the GPU.** Colab opens with a T4 selected. On Kaggle, choose GPU T4 x2 and turn Internet
-on. The code uses one of the two GPUs, and stops with a clear error if Kaggle assigns a P100.
+on, which needs a phone-verified account. The code uses one of the two GPUs, and stops with a clear error if Kaggle assigns a P100.
+
+### Without a Hugging Face account
+
+Set `USE_HF = False` in the notebook. The base models and dataset are public, so training, evaluation
+and the report still work. What changes:
+
+- **Nothing is published.** The finished model is prepared in the artifacts folder instead: `merged/`
+  for LoRA or `release/` for QLoRA, under `runs/<run_name>/`.
+- **Nothing is backed up to the Hub.** Set `USE_DRIVE = True` to be able to resume in a new session.
+  Without it, a session that ends early loses its progress.
+- **Use `00_run_all`** if Drive is off, because the step-by-step notebooks can then only share results
+  within one session.
+- **Downloads are anonymous,** so the Hub may rate-limit them. If one fails, wait and run again.
+
+To publish later, keep the artifacts on Drive, then run again with `USE_HF = True`.
+
+### Google Drive on Kaggle (optional)
+
+Progress is saved to the Hugging Face Hub unless `USE_HF = False`. `USE_DRIVE = True` also keeps it in
+`MyDrive/sft-text-to-sql/artifacts`, the same folder on both platforms, so a run started on one can
+continue on the other. Do not run both on it at the same time.
+
+| | Colab | Kaggle |
+|---|---|---|
+| How it works | Mounts Drive | Restores the folder at the start, then mirrors changes every 2 minutes and after each step |
+| Login | Asks in the notebook | One-time setup below, then unattended |
+| Lost at most if killed | Unflushed writes | About 2 minutes, plus any upload in progress |
+
+Kaggle cannot mount Drive, so it uses [rclone](https://rclone.org). One-time setup:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project, enable the
+   Google Drive API, and create an OAuth client of type **Desktop app**. Publish the app under
+   Audience, because logins for an app in testing mode expire after a week. rclone has a
+   [step-by-step guide](https://rclone.org/drive/#making-your-own-client-id).
+2. On your own computer, [install rclone](https://rclone.org/downloads/) and run
+   `bash scripts/setup_kaggle_drive.sh`. It opens a browser to log in, then prints one line.
+3. On Kaggle, save that line as the secret `GDRIVE_RCLONE_CONF` and tick it for the notebook.
+
+That secret gives full access to your Drive, so treat it like a password. To revoke it, remove the app
+in your [Google account connections](https://myaccount.google.com/connections). Files deleted by the
+mirror, such as old checkpoints, go to the Drive trash.
 
 ## How to run
 
 ### Everything at once
 
-Open [`00_run_all`](https://colab.research.google.com/github/Bardiya-basafa/sft-text-to-sql/blob/main/notebooks/00_run_all.ipynb) and choose Run all.
+Open `00_run_all` in [Colab](https://colab.research.google.com/github/Bardiya-basafa/sft-text-to-sql/blob/main/notebooks/00_run_all.ipynb) or [Kaggle](https://kaggle.com/kernels/welcome?src=https://github.com/bardiya-basafa/sft-text-to-sql/blob/main/notebooks/kaggle/00_run_all.ipynb), and choose Run all.
 
 1. Keep `SMOKE = True` for the first run. It takes a few minutes, tests every step on a tiny subset,
    stops training partway, deletes the local checkpoints, and requires training to resume from the
@@ -93,22 +137,31 @@ Open [`00_run_all`](https://colab.research.google.com/github/Bardiya-basafa/sft-
 
 The report step ends with a `SEND THIS BACK` block holding the metrics and environment details.
 
-**Unattended:** on Kaggle, Save Version > Save & Run All keeps going with the browser closed.
+**Unattended:** on Kaggle, Save Version > Save & Run All keeps going with the browser closed. It needs the
+`HF_TOKEN` secret.
 
 ### Step by step
 
-Each notebook runs top to bottom on its own, restores what it needs from the Hub, and stops at the
+The links open Colab. The Kaggle versions are in [`notebooks/kaggle/`](notebooks/kaggle), with an Open in
+Kaggle badge at the top of each. Each notebook runs top to bottom on its own, restores what it needs from the Hub, and stops at the
 first error.
 
 | Step | Notebook | What it does | Estimated time on a T4 |
 |---|---|---|---|
 | 1 | [`01_baseline_eval`](https://colab.research.google.com/github/Bardiya-basafa/sft-text-to-sql/blob/main/notebooks/01_baseline_eval.ipynb) | Runs the CPU tests, then evaluates the base model on 200 test examples | 5 min |
 | 2 | [`02_data_prep`](https://colab.research.google.com/github/Bardiya-basafa/sft-text-to-sql/blob/main/notebooks/02_data_prep.ipynb) | Builds the splits and chat records, and picks `max_length` | 3 min |
-| 3 | [`03_train_lora`](https://colab.research.google.com/github/Bardiya-basafa/sft-text-to-sql/blob/main/notebooks/03_train_lora.ipynb) | Trains LoRA, logging to W&B | 30-45 min target |
+| 3 | [`03_train_lora`](https://colab.research.google.com/github/Bardiya-basafa/sft-text-to-sql/blob/main/notebooks/03_train_lora.ipynb) | Trains LoRA, logging to TensorBoard | 30-45 min target |
 | 4 | [`04_final_eval_and_ship`](https://colab.research.google.com/github/Bardiya-basafa/sft-text-to-sql/blob/main/notebooks/04_final_eval_and_ship.ipynb) | Merges, evaluates, reports, pushes the model, deploys the Space | 10 min |
 | 5 | [`05_qlora_bonus`](https://colab.research.google.com/github/Bardiya-basafa/sft-text-to-sql/blob/main/notebooks/05_qlora_bonus.ipynb) | Runs the QLoRA pipeline and compares it with LoRA | 1.5-3 hours |
 
 These times are estimates until your first run replaces them.
+
+### Training charts
+
+On Colab, notebooks 00, 03 and 05 open TensorBoard above the training cell. On both platforms the loss
+curve is shown after training and saved as `runs/<run_name>/loss_curve.png` in the artifacts. To
+browse the full logs later, download the private `sft-text-to-sql-artifacts` dataset repo and run
+`tensorboard --logdir runs` inside it.
 
 ### After a disconnect
 
@@ -120,7 +173,7 @@ Run the same notebook again. Nothing else is needed.
 | Eval predictions | Private Hub dataset repo | 50 examples |
 | Training checkpoints | Private Hub model repo, plus Drive if `USE_DRIVE = True` | 125 optimizer steps |
 | Best adapter and peak VRAM | Private Hub dataset repo | The latest eval interval |
-| W&B run | Run id in the private Hub dataset repo | Nothing, because the same run continues |
+| TensorBoard logs and loss curve | Private Hub dataset repo | Points since the last checkpoint, which are logged again on resume |
 
 ### Command line
 
@@ -146,7 +199,7 @@ finished.
 |---|---|
 | One-command pipeline | `src/pipeline.py` runs each step in its own process and skips finished work |
 | Resume | Every step restores its state from the Hub on start |
-| Pre-run checks | `src/runtime.py` checks package pins, the GPU, the Hub token and W&B before any long run |
+| Pre-run checks | `src/runtime.py` checks package pins, the GPU and the Hub token before any long run |
 | Pre-training checks | `src/train.py` stops if the chat template, assistant-only labels or adapter weights are wrong |
 | Stale result protection | Eval discards saved predictions if the prompt, test set or adapter changes |
 | Model card | `src/ship.py` writes it from the run's real metrics |
@@ -160,11 +213,14 @@ finished.
 ```text
 configs/    YAML hyperparameters for the LoRA and QLoRA runs
 notebooks/  One Colab notebook per step, plus 00_run_all
-scripts/    GitHub publishing script
+  kaggle/      The same notebooks for Kaggle
+scripts/    GitHub publishing and Kaggle Drive setup
 space/      Gradio app, requirements and Space metadata
 src/
   config.py    Typed YAML config and smoke mode
+  curves.py    Loss curve image
   data.py      Schema-disjoint splits, chat records, max_length selection
+  drive.py     Google Drive mirror for Kaggle
   evaluate.py  Resumable batched eval
   generate.py  Model loading and deterministic generation
   hub.py       Hub namespace and artifact storage
