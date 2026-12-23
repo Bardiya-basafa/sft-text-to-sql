@@ -56,3 +56,21 @@ def test_token_is_read_from_the_platform(monkeypatch):
     monkeypatch.setattr(runtime, "_read_platform_secret", lambda name: "placeholder")
     runtime.load_secrets()
     assert hub_enabled()
+
+
+@pytest.mark.parametrize(
+    ("platform", "installed", "removed"),
+    [("colab", True, True), ("kaggle", True, True), ("colab", False, False), ("local", True, False)],
+)
+def test_removes_torchao_only_from_hosted_images(monkeypatch, platform, installed, removed):
+    def version(name):
+        if not installed:
+            raise runtime.importlib.metadata.PackageNotFoundError(name)
+        return "0.10.0"
+
+    commands = []
+    monkeypatch.setattr(runtime, "detect_platform", lambda: platform)
+    monkeypatch.setattr(runtime.importlib.metadata, "version", version)
+    monkeypatch.setattr(runtime, "run", commands.append)
+    runtime._remove_torchao()
+    assert any("torchao" in command for command in commands) == removed

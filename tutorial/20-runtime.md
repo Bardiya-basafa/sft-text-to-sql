@@ -358,9 +358,22 @@ def _check_pins() -> None:
         raise RuntimeError("Package pins not satisfied:\n  " + "\n  ".join(mismatched))
 
 
+def _remove_torchao() -> None:
+    """Colab ships an old torchao, and PEFT refuses to add LoRA layers next to it. We never use it."""
+    if detect_platform() == "local":
+        return
+    try:
+        version = importlib.metadata.version("torchao")
+    except importlib.metadata.PackageNotFoundError:
+        return
+    print(f"Removing the preinstalled torchao {version}: unused here, and it can break PEFT.")
+    run([sys.executable, "-m", "pip", "uninstall", "-y", "-q", "torchao"])
+
+
 def preflight(config_path: str | None, *, smoke: bool = False) -> None:
     """Check everything that would otherwise fail deep inside a long run."""
     configure_process_env()
+    _remove_torchao()
     _check_pins()
     print("Packages:", package_versions())
 
@@ -407,6 +420,8 @@ if __name__ == "__main__":
 ```
 
 **`_check_pins`** reads `requirements.txt`, and for each `name==version` line it compares against what's really installed. This catches a failed install before it causes a confusing error later on. Comment lines don't match the pattern, so they get skipped. `match.groups()` returns what the two capture groups found.
+
+**`_remove_torchao`** fixes a problem found on the first real Colab run. Colab comes with an old copy of a package called `torchao`. We don't use it, but PEFT notices it and stops with an error. So on Colab and Kaggle, we uninstall it. On your own laptop, the function does nothing.
 
 **`preflight`** checks, in order: package versions, the GPU, the Hub token (if there is one) and whether it can write, and the config file. Each failure is a clear message within seconds, rather than a crash an hour later.
 

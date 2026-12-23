@@ -242,9 +242,22 @@ def _check_pins() -> None:
         raise RuntimeError("Package pins not satisfied:\n  " + "\n  ".join(mismatched))
 
 
+def _remove_torchao() -> None:
+    """Colab ships an old torchao, and PEFT refuses to add LoRA layers next to it. We never use it."""
+    if detect_platform() == "local":
+        return
+    try:
+        version = importlib.metadata.version("torchao")
+    except importlib.metadata.PackageNotFoundError:
+        return
+    print(f"Removing the preinstalled torchao {version}: unused here, and it can break PEFT.")
+    run([sys.executable, "-m", "pip", "uninstall", "-y", "-q", "torchao"])
+
+
 def preflight(config_path: str | None, *, smoke: bool = False) -> None:
     """Check everything that would otherwise fail deep inside a long run."""
     configure_process_env()
+    _remove_torchao()
     _check_pins()
     print("Packages:", package_versions())
 
