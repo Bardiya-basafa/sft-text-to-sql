@@ -239,6 +239,11 @@ Part one: getting ready.
         processing_class=tokenizer,
         callbacks=callbacks,
     )
+    # On 4-bit models, SFTTrainer casts the adapter to bf16, which the T4 lacks. Undo that now,
+    # before trainer.train() creates the optimizer.
+    for param in model.parameters():
+        if param.requires_grad:
+            param.data = param.data.float()
     verify_trainable_parameters(model)
     verify_label_mask(trainer, tokenizer, train_rows)
 ```

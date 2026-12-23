@@ -299,6 +299,8 @@ LoRA note:   torch.float32 trainable: True
 
 During training, `float32` notes and `float16` calculations have to meet. That's what `torch.autocast` handles, in the trainer and in `generate.py`. It's why the model card's usage code has a `with torch.autocast(...)` line for the adapter.
 
+There's a catch, found on the first real run. When the base model is 4-bit, TRL's `SFTTrainer` quietly converts the notes to `bf16`, which the T4 doesn't support. So `train.py` converts them back to `float32` right after it creates the trainer. `verify_trainable_parameters` is the check that caught this.
+
 You can now disconnect this runtime.
 
 ## Why QLoRA doesn't merge

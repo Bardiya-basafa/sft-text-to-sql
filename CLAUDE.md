@@ -75,7 +75,8 @@ adapter with no Space.
 - **`configure_process_env()` must run before torch is imported.** It pins one GPU, because Kaggle's
   T4 x2 would otherwise trigger DataParallel.
 - **T4 precision.** No bf16. The LoRA run keeps float32 weights under fp16 autocast, because fp16 weights
-  crash the grad scaler.
+  crash the grad scaler. `SFTTrainer` casts the adapter to bf16 on 4-bit models, so `train()` casts it back
+  to float32 after building the trainer and before the optimizer exists.
 
 ## Copies to keep in sync
 
